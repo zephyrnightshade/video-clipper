@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h1 class="display-5 fw-bold">
+            <span class="text-warning">AI Video</span> Analysis & Subtitle Processing
+        </h1>
+        <p class="text-muted">Find your best clips, add animated subtitles, create viral reels</p>
+    </div>
+    <div class="col-auto">
+        <div class="d-flex gap-2 align-items-center">
+            {% if api_key %}
+            <span class="badge bg-success status-badge">AI Analysis Ready</span>
+            {% else %}
+            <span class="badge bg-warning status-badge">Limited Features</span>
+            {% endif %}
+            {% if whisper_available %}
+            <span class="badge bg-info status-badge">Whisper Transcription</span>
+            {% else %}
+            <span class="badge bg-secondary status-badge">Whisper Not Available</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <button class="btn btn-outline-primary float-end" data-bs-toggle="modal" data-bs-target="#uploadModal">
+            📤 Upload Video
+        </button>
+        <h2 class="mb-0">📁 Videos in Raw Folder</h2>
+    </div>
+</div>
+
+{% if videos %}
+<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+    {% for video in videos %}
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="card-title">{{ video.name | truncate(20) }}</h5>
+                <p class="card-text text-muted">
+                    <small>{{ (video.size / 1024 / 1024) | round(1) }} MB • {{ (video.duration / 60) | round(1) }} min</small>
+                </p>
+                <div class="mt-auto d-flex gap-2">
+                    <a href="/analyze/{{ video.name }}"
+                       class="btn btn-sm btn-outline-primary"
+                       hx-get="/analyze/{{ video.name }}"
+                       hx-target="#analyze-results"
+                       hx-trigger="click">
+                        🔍 Analyze
+                    </a>
+                    <a href="/raw/{{ video.name }}" class="btn btn-sm btn-outline-info">
+                        ⬇ Download
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-5">
+        <h3 class="text-muted">No videos in raw/ folder</h3>
+        <p class="text-muted">Upload a video to get started!</p>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#uploadModal">
+            Upload First Video
+        </button>
+    </div>
+</div>
+{% endif %}
+
+<div id="analyze-results" class="mt-4"></div>
+
+<!-- Upload Modal -->
+<div class="modal fade" id="uploadModal" tabindex="-1">
+    <div class="modal-content bg-dark">
+        <div class="modal-header">
+            <h5 class="modal-title">Upload Video</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div class="mb-3">
+                    <label for="fileInput" class="form-label">Select video file</label>
+                    <input class="form-control" type="file" id="fileInput" name="file" accept="video/*">
+                    <div id="fileHelp" class="form-text">Supports MP4, MOV, AVI, MKV, WEBM</div>
+                </div>
+                <div class="dropzone bg-secondary bg-opacity-25 p-4 text-center mb-3" id="dropzone">
+                    <div class="py-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-cloud-arrow-up mb-2" viewBox="0 0 16 16">
+                            <path fill-rule="evenodd" d="M5.5 9.5A1 1 0 0 1 6 8h.5l-1.858-1.859a.5.5 0 1 1 .707-.707L7 7.293V6a1 1 0 1 1 2 0v1.293l1.146-1.147a.5.5 0 0 1 .708.707L8.5 8h.5a1 1 0 1 1 1 0v3.5a.5.5 0 0 1-1 0V9.5z"/>
+                            <path d="M14 1.5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2H2a1 1 0 0 0 0 2h12a1 1 0 0 0 0-2z"/>
+                        </svg>
+                        <h6>Click to browse or drag file here</h6>
+                        <small class="text-muted">Maximum size: 500MB</small>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Upload Video</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('fileInput').addEventListener('change', function(e) {
+    if (this.files.length > 0) {
+        document.getElementById('uploadForm').submit();
+    }
+});
+
+document.getElementById('dropzone').addEventListener('dragover', function(e) {
+    e.preventDefault();
+    this.classList.add('bg-primary', 'bg-opacity-25');
+});
+
+document.getElementById('dropzone').addEventListener('dragleave', function(e) {
+    e.preventDefault();
+    this.classList.remove('bg-primary', 'bg-opacity-25');
+});
+
+document.getElementById('dropzone').addEventListener('drop', function(e) {
+    e.preventDefault();
+    this.classList.remove('bg-primary', 'bg-opacity-25');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        const fd = new FormData();
+        fd.append('file', files[0]);
+        fetch('/upload', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    location.reload();
+                }
+            });
+    }
+});
+</script>
+{% endblock %}

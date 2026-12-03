@@ -1,25 +1,46 @@
-# Video Tools Suite (`clip.py` + `download.py` + `ai_clip.py`)
+# Video Tools Suite (`clip.py` + `download.py` + `ai_clip.py` + NEW FEATURES)
 
 A lightweight video toolkit consisting of:
 1. **`clip.py`** - Low-RAM video clipper & framer using FFmpeg
 2. **`download.py`** - Video downloader for online sources
 3. **`ai_clip.py`** - AI-powered automated video processor
+4. **`analyze.py`** - NEW: Video analyzer for finding high-engagement segments
+5. **`subtitle.py`** - NEW: Subtitle generator with word-by-word animated subtitles
+6. **`ui.py`** - NEW: Web interface (FastAPI + HTMX)
 
 ---
 
 ## Prerequisites
 
-Make sure **Python 3** and **FFmpeg** are installed on your system, then install `yt-dlp` for downloading videos:
+This suite is designed for **Linux Mint** with **4GB RAM and an Intel i3 processor** - optimized for low-resource systems.
 
 ### Install FFmpeg:
-- **Linux (Ubuntu/Debian)**: `sudo apt update && sudo apt install ffmpeg`
-- **macOS (Homebrew)**: `brew install ffmpeg`
-- **Windows**: Download from [ffmpeg.org](https://ffmpeg.org/download.html) or install via `winget install ffmpeg`.
-
-### Install yt-dlp (for video downloading):
 ```bash
-pip3 install yt-dlp
+sudo apt update && sudo apt install ffmpeg
 ```
+
+### Install Python Packages:
+```bash
+# Create virtual environment (recommended)
+python3 -m venv venv
+source venv/bin/activate
+
+# Install required packages
+pip install yt-dlp fastapi uvicorn jinja2 httpx python-dotenv python-multipart googletrans==4.0.0rc1
+```
+
+### For Subtitles (whisper.cpp - recommended for low RAM):
+```bash
+# Download whisper.cpp for transcription (local, fast, no API cost)
+# Visit: https://github.com/ggerganov/whisper.cpp
+# Build with:
+cd whisper.cpp
+make
+# Download a model (base is ideal for 4GB RAM systems):
+./models/download-ggml-model.sh base
+```
+
+**Note:** whisper.cpp processes audio in **30-second chunks** to minimize memory usage on your 4GB RAM system.
 
 ---
 
@@ -30,197 +51,267 @@ Clipper/
 ├── clip.py          # Videos → Trim, crop, fade audio, adjust volume
 ├── download.py      # Downloads videos from URLs to ./raw/
 ├── ai_clip.py       # AI Processor - URL or filename → auto-process → ./export/
+├── analyze.py       # NEW: Video analyzer - scene detection + engagement scoring
+├── subtitle.py      # NEW: Subtitle generator with JA→EN translation
+├── ui.py            # NEW: Web interface for upload + analysis + processing
+├── .env             # API keys (gitignored)
+├── .gitignore       # Updated to exclude .env and CLAUDE.md
 ├── read.md          # This documentation
 ├── raw/             # Downloaded videos are saved here
 ├── export/          # Final processed videos go here
-└── ...              
+├── templates/       # HTML templates for web UI
+│   ├── base.html
+│   ├── index.html
+│   ├── analyze.html
+│   ├── process.html
+│   └── result.html
+└── static/          # Static assets
+    └── style.css
 ```
 
 ---
 
-## ai_clip.py - AI-Powered Video Clipper (NEW!)
+## Configuration
 
-The AI processor automatically:
-1. Accepts either a **video URL** (downloads it) OR a **filename** (looks in `./raw/`)
-2. **Detects** what framing you want from your text (9:16 Reel, Square, Landscape)
-3. Processes the video with intelligent presets
-4. Saves the final output to `./export/`
+### .env File Setup
 
-### How to Run
+Create a `.env` file in the project root:
 
 ```bash
-python3 ai_clip.py <name_or_url> [options]
+# .env (gitignored)
+GEMINI_API_KEY=your_gemini_api_key_here
+WHISPER_MODEL=base  # tiny, base, small, medium, large
+WHISPER_CPP_PATH=/usr/local/bin/whisper  # optional
+OPENAI_API_KEY=your_openai_key_here  # optional
+```
+
+Get your Gemini API key from: https://makersuite.google.com/app/apikey
+
+---
+
+## Web UI (ui.py)
+
+### How to Start the Web UI
+
+```bash
+cd /path/to/Clipper
+source venv/bin/activate
+python3 ui.py
+```
+
+Then open http://localhost:8000 in your browser.
+
+### Features
+
+- **Dashboard**: View all videos in `./raw/` folder
+- **Upload**: Drag-and-drop or file picker to upload videos
+- **Analyze**: Run AI analysis to find high-engagement segments
+- **Process**: Select segments, choose options (aspect ratio, subtitles), generate final video
+- **Results**: Preview and download your processed video
+
+### UI Controls
+
+| Feature | Description |
+|---------|-------------|
+| Upload Video | Drag file to dropzone or click to browse |
+| Analyze | Run engagement analysis on video |
+| Select Segment | Click on a segment card to select it |
+| Aspect Ratio | Choose 9:16 (Reel), 1:1 (Square), or 16:9 (Landscape) |
+| Volume | Slider to adjust audio volume (0.1-2.0) |
+| Fade Out | Audio fade-out duration in seconds |
+| Subtitles | Enable animated word-by-word subtitles (JA→EN) |
+
+---
+
+## analyze.py - Video Analyzer
+
+Identifies high-engagement video segments using:
+1. **Scene Detection** - FFmpeg `select='gt(scene,0.4)'` to find scene boundaries
+2. **Audio Energy Analysis** - Loudness and speech density detection
+3. **Motion Detection** - Frame difference scoring for activity
+4. **Gemini AI** - Content analysis for hook potential and viral potential
+
+### How to Run (CLI)
+
+```bash
+python3 analyze.py <video_file> [--json]
+```
+
+### Options
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| video | Path to video file (required) | - |
+| --api-key | Gemini API key (uses env var if not provided) | GEMINI_API_KEY |
+| --json | Output results as JSON | False |
+
+### Output Format
+
+```json
+{
+  "video_path": "raw/video.mp4",
+  "duration": 120.5,
+  "resolution": "1920x1080",
+  "fps": 30.0,
+  "total_scenes": 5,
+  "segments": [
+    {
+      "start": 10.5,
+      "end": 25.3,
+      "score": 85.2,
+      "reason": "Scene change + high audio energy",
+      "suggested_aspect_ratio": "9:16",
+      "confidence": 0.9
+    }
+  ],
+  "best_segment": {
+    "start": 15.0,
+    "end": 30.0,
+    "score": 92.5
+  }
+}
+```
+
+### Integration with Processing Pipeline
+
+```python
+from analyze import analyze_video
+from clip import build_ffmpeg_command
+
+# Analyze video
+analysis = analyze_video("raw/video.mp4", api_key="your_gemini_key")
+
+# Get best segment
+best = analysis.best_segment
+duration = best.end - best.start
+
+# Build clip command
+cmd = build_ffmpeg_command({
+    'input': 'raw/video.mp4',
+    'output': 'export/best_clip.mp4',
+    'start': best.start,
+    'duration': duration,
+    'aspect_ratio': best.suggested_aspect_ratio,
+    'volume': 1.0,
+    'fade_out': 2.0,
+    'preset': 'veryfast',
+    'crf': 23
+})
 ```
 
 ---
 
-## Examples
+## subtitle.py - Subtitle Generator
 
-### 1. AI Clip from a YouTube URL
-```bash
-# AI auto-detects Reel format from keywords
-python3 ai_clip.py "download a tiktok reel from https://youtube.com/watch?v=..."
+Generates animated word-by-word subtitles for reels:
+1. **Transcription** - Uses whisper.cpp (local, fast, no API cost) or Whisper API
+2. **Translation** - Japanese→English via Gemini or googletrans
+3. **Rendering** - ASS subtitle format with karaoke-style animation
+4. **Burn-in** - Hardcoded into video using FFmpeg
 
-# Output saved to ./export/processed_video.mp4
-```
-
-### 2. AI Clip from a Local File Name
-Make sure your video is in `./raw/` folder:
-```bash
-# Process a video already in ./raw/mycat.mp4
-python3 ai_clip.py "make a 30 second 9:16 reel of mycat.mp4"
-
-# Specific output name
-python3 ai_clip.py "tiktok for mydog.mp4" --output-name dog_reel.mp4
-```
-
-### 3. AI Auto-Detect Framing
-
-The AI detects these keywords:
-
-| Keywords | Aspect Ratio |
-|---|---|
-| `reel`, `tiktok`, `shorts`, `portrait`, `vertical`, `9:16`, `8:9` | 9:16 (Vertical Reels) |
-| `square`, `1:1` | 1:1 (Square) |
-| `landscape`, `wide`, `16:9` | 16:9 (Widescreen) |
-
-### 4. Full AI Workflow (URL → Download → Edit)
+### How to Run (CLI)
 
 ```bash
-# Step 1: AI downloads from URL and creates a 9:16 Reel
-python3 ai_clip.py "make reel of https://youtube.com/watch?v=abc123 -t 30 -v 0.3 -f 2"
-
-# The file ends up at: ./export/processed_video.mp4
-```
-
-### 5. AI with Custom Duration and Volume
-```bash
-python3 ai_clip.py "convert video.mp4 to 9:16 reel" -t 15 -v 0.5 -f 3
-# Creates: ./export/processed_video.mp4 (15s, halved audio, 3s fade)
-```
-
----
-
-## download.py - Video Downloader
-
-Download videos from URLs (YouTube, TikTok, Instagram, etc.) and automatically save to `./raw/` folder.
-
-### How to Run
-
-```bash
-python3 download.py <video_url>
-```
-
-### Examples
-
-```bash
-# Download a YouTube video
-python3 download.py "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-
-# Download from TikTok or Instagram
-python3 download.py "https://www.tiktok.com/@user/video/1234567890"
+python3 subtitle.py <video_file> [-o output.mp4] [--model base]
 ```
 
 ### Options
 
 | Flag | Short | Description | Default |
-|---|---|---|---|
-| `--output-dir` | `-o` | Output directory for downloaded videos | `raw` |
+|------|-------|-------------|---------|
+| video | - | Input video file | (required) |
+| --output | -o | Output video path | input_subtitled.mp4 |
+| --source-lang | -s | Source language (auto, ja, en) | auto |
+| --target-lang | -t | Target language (en, ja) | en |
+| --model | -m | Whisper model (tiny, base, small, medium, large) | base |
+| --whisper-path | -w | Path to whisper binary | PATH |
 
-### Behavior
+### Features
 
-- Videos are saved to `./raw/` folder automatically (`<script_dir>/raw/`)
-- Uses best available quality (`bestvideo+bestaudio/best`)
-- Skips partial downloads if file already exists
-- If `yt-dlp` isn't installed, falls back to Python's `urllib` (may not work for all platforms)
+- **Word-by-word animation**: Subtitles appear word by word with pop-in effect
+- **Lower third positioning**: Subtitles appear in lower third (not middle, not bottom)
+- **Karaoke style**: Current word highlighted while others fade
+- **Multi-language support**: Automatic language detection, JA↔EN translation
+- **Low RAM**: Processes audio in 30-second chunks
 
----
-
-## clip.py - Low-RAM Video Clipper & Framer
-
-A lightweight, efficient Python program to trim videos, adjust audio volume/fade-out, and re-frame videos into social media formats (like **9:16 Instagram Reels / TikTok / YouTube Shorts**) using **center cropping**.
-
-Because this tool leverages `ffmpeg` stream processing, **it uses virtually no system RAM** (~30–50 MB RAM regardless of video size or length) and runs cleanly even on low-spec hardware.
-
----
-
-## How to Run / Command-Line Options
-
-Run the CLI using `python3 clip.py`:
+### Examples
 
 ```bash
-python3 clip.py -i <input_video> -o <output_video> [options]
+# Generate subtitles for Japanese video
+python3 subtitle.py "raw/japanese_video.mp4" -o "export/subtitled.mp4"
+
+# Use specific whisper model
+python3 subtitle.py "video.mp4" -m small
+
+# Translate English to Japanese
+python3 subtitle.py "video.mp4" -s en -t ja
+
+# Full pipeline: clip then subtitle
+python3 clip.py -i raw/video.mp4 -o export/clip.mp4 -t 30 -ar 9:16
+python3 subtitle.py "export/clip.mp4" -o "export/final_reel.mp4"
 ```
 
-### Core Options
+### ASS Subtitle Format
 
-| Flag | Short | Description | Example |
-|---|---|---|---|
-| `--input` | `-i` | Input video file path (Required) | `-i input.mp4` |
-| `--output` | `-o` | Output video file path (Required) | `-o output.mp4` |
-| `--start` | `-ss` | Start clipping timestamp | `-ss 10` or `-ss 01:15` |
-| `--to` | `-to` | End timestamp | `-to 45` or `-to 02:30` |
-| `--duration` | `-t` | Duration of the clip (seconds) | `-t 15` or `-t 00:30` |
-| `--aspect-ratio` | `-ar` | Center crop to standard ratio or reel format | `-ar 9:16` or `-ar reel` |
-| `--volume` | `-vol` | Adjust audio volume multiplier | `-vol 0.3` (30% sound) |
-| `--fade-out` | `-fo` | Audio fade out duration at the end (seconds) | `-fo 2.0` (fade out over last 2s) |
-| `--scale` | `-s` | Output resolution resize | `-s 1080:1920` |
-| `--preset` | | FFmpeg speed preset (`ultrafast`, `veryfast`, `medium`) | `--preset veryfast` |
-| `--crf` | | Quality level (0-51, lower is higher quality) | `--crf 23` |
+The subtitles use ASS (Advanced SubStation Alpha) format for rich styling:
 
----
-
-## Examples
-
-### 1. Simple Video Clip (Start & End Time)
-Clip a video from `00:15` (15 seconds) to `01:00` (60 seconds):
-```bash
-python3 clip.py -i input.mp4 -o clip.mp4 -ss 00:15 -to 01:00
 ```
+[V4+ Styles]
+Style: Default,Fira Code,48,&H000000,&HFFFFFF,&H000000,&H80000000,-1,0,0,0,100,100,2,0,1,2,2,2,10,10,40,1
 
-### 2. Clip with Specific Duration
-Clip 30 seconds starting from 1 minute in:
-```bash
-python3 clip.py -i input.mp4 -o clip.mp4 -ss 01:00 -t 30
-```
-
-### 3. Convert to 9:16 Reel / TikTok Format (Center Cropped)
-Crop the middle of any horizontal (16:9) video into a portrait (9:16) Reel format:
-```bash
-python3 clip.py -i input.mp4 -o reel.mp4 -ar 9:16
-```
-*Alternatively, you can use the preset keyword `reel`:*
-```bash
-python3 clip.py -i input.mp4 -o reel.mp4 -ar reel
-```
-
-### 4. Lower Audio Volume & Fade Out Audio at the End
-Lower sound volume to 20% (`-vol 0.2`) and add a 3-second audio fade-out (`-fo 3`) at the end of the clip:
-```bash
-python3 clip.py -i video.mp4 -o output.mp4 -ss 10 -t 20 -vol 0.2 -fo 3
-```
-
-### 5. Full Combination (Clip + 9:16 Reel Frame + Lower Sound + Fade Out)
-Clip a 15-second snippet starting at 30 seconds, framed in **9:16 Reel format**, lowered audio volume (30%), and a 2-second audio fade out at the end:
-
-```bash
-python3 clip.py -i full_video.mp4 -o reel_final.mp4 -ss 30 -t 15 -ar 9:16 -vol 0.3 -fo 2
+[Events]
+Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,\NFirst line of subtitle
 ```
 
 ---
 
-## Workflow: Download Then Edit
+## Full Workflow Example
 
-```bash
-# Step 1: Download a video
-python3 download.py "https://www.youtube.com/watch?v=..."
-
-# Step 2: Find the downloaded file in ./raw/
-# (e.g., video_title.mp4)
-
-# Step 3: Clip and reframe it for Reels
-python3 clip.py -i raw/video_title.mp4 -o output_reel.mp4 -ar reel -t 30 -vol 0.5 -fo 2
+### Web UI Flow
 ```
+1. Upload video via drag-and-drop
+2. Click "Analyze" → wait for results
+3. Select best segment (highest score)
+4. Choose options: 9:16 aspect ratio, volume 0.3, add subtitles
+5. Click "Generate" → real-time progress
+6. Download final video
+```
+
+### CLI Flow
+```bash
+# 1. Analyze video
+python3 analyze.py "raw/myvideo.mp4"
+
+# 2. Get best segment from output (e.g., 15.0s - 35.0s)
+
+# 3. Clip to segment
+python3 clip.py -i raw/myvideo.mp4 -o export/clip.mp4 -ss 15 -t 20 -ar 9:16
+
+# 4. Add subtitles
+python3 subtitle.py "export/clip.mp4" -o "export/final_reel.mp4"
+
+# 5. Result: export/final_reel.mp4 with animated subtitles
+```
+
+### Complete Automation
+```bash
+# All in one using AI processor
+python3 ai_clip.py "make a 30 second 9:16 reel of myvideo.mp4 -t 30 -v 0.3 -f 2"
+```
+
+---
+
+## API Endpoints (Web UI)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | / | Dashboard - list videos |
+| POST | /upload | Upload video file |
+| GET | /analyze/{filename} | Analyze video, return segments |
+| POST | /process | Process video with options |
+| GET | /status/{job_id} | Get job status (polling) |
+| GET | /export/{filename} | Download processed video |
+| GET | /raw/{filename} | Download raw video |
 
 ---
 
@@ -240,6 +331,35 @@ Timestamps can be entered in any of the following formats:
 
 ---
 
-## Why is it Low RAM?
+## System Requirements
 
-Unlike Python video editing libraries like MoviePy or OpenCV which load raw video frames into Python memory buffers, `clip.py` streams video data directly through FFmpeg using C pipelines. Python acts only as a light control wrapper, using **less than 50 MB of memory**.
+This toolkit is optimized for **low-resource systems**:
+
+| Component | RAM Usage |
+|-----------|-----------|
+| clip.py, download.py, ai_clip.py, analyze.py | ~30-50 MB (FFmpeg stream processing) |
+| subtitle.py (whisper.cpp) | 30-second chunks for 4GB RAM compatibility |
+| Web UI (FastAPI) | Minimal overhead, lightweight |
+
+**Your System:** Linux Mint, 4GB RAM, Intel i3 - All tools will run efficiently.
+
+---
+
+## Troubleshooting
+
+### Video not found in raw/
+- Ensure video file is in `./raw/` directory
+- Check file extension is supported (MP4, MOV, AVI, MKV, WEBM)
+
+### whisper.cpp not found
+- Install whisper.cpp from https://github.com/ggerganov/whisper.cpp
+- Set `WHISPER_CPP_PATH` in `.env` or pass `-w` flag
+
+### Gemini API error
+- Get API key from https://makersuite.google.com/app/apikey
+- Set `GEMINI_API_KEY` in `.env`
+
+### Transcription timeout
+- Try smaller model (`tiny` instead of `large`)
+- Reduce chunk size by modifying the code
+- Check audio extraction worked correctly

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h1 class="display-6 fw-bold">🔍 Video Analysis Results</h1>
+        <p class="text-muted">{{ video.name }} - Duration: {{ (video.duration / 60) | round(2) }} min</p>
+    </div>
+</div>
+
+<div id="segments-list" hx-swap="outerHTML">
+    {% if segments %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for seg in segments %}
+        <div class="col">
+            <div class="card segment-card" onclick="selectSegment('{{ seg.start }}', '{{ seg.end }}', {{ seg.score }})">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="badge bg-primary">{{ seg.suggested_aspect_ratio }}</span>
+                    <span class="badge bg-success">{{ seg.score | round(0 }}/100</span>
+                </div>
+                <div class="card-body">
+                    <h6 class="card-title">Segment {{ loop.index }}</h6>
+                    <p class="card-text text-muted small">{{ seg.start | round(1) }}s - {{ seg.end | round(1) }}s</p>
+                    <p class="card-text">{{ seg.reason | truncate(60) }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="card mt-4">
+        <div class="card-header">
+            <h5 class="mb-0">Processing Options</h5>
+        </div>
+        <div class="card-body">
+            <form id="processForm" hx-post="/process" hx-trigger="submit" hx-target="#job-status">
+                <input type="hidden" name="job_id" value="{{ job_id }}">
+                <input type="hidden" name="video" value="{{ video.name }}">
+                <input type="hidden" name="segment" id="selectedSegment" value=''>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Aspect Ratio</label>
+                        <select name="aspect_ratio" class="form-select" id="aspectRatio">
+                            <option value="9:16">9:16 (Vertical Reel)</option>
+                            <option value="1:1">1:1 (Square)</option>
+                            <option value="16:9">16:9 (Landscape)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Duration Override (seconds)</label>
+                        <input type="number" name="duration" class="form-control" placeholder="Leave empty for auto">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Volume</label>
+                        <input type="range" name="volume" class="form-range" min="0.1" max="2" step="0.1" value="1">
+                        <small class="text-muted">{{ volume | default(1.0) }}</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Fade Out (seconds)</label>
+                        <input type="number" name="fade_out" class="form-control" step="0.5" value="2">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Add Subtitles (JA→EN)</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="subtitles" id="subtitlesCheck">
+                            <label class="form-check-label">Yes, add animated subtitles</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <span id="submit-text">✨ Generate Video</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="history.back()">
+                        ← Back to Videos
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div id="job-status" class="mt-4"></div>
+
+<script>
+let selectedSegment = null;
+
+function selectSegment(start, end, score) {
+    document.querySelectorAll('.segment-card').forEach(card => {
+        card.classList.remove('segment-selected');
+        card.style.cursor = 'pointer';
+    });
+    document.querySelector('.segment-card').classList.add('segment-selected');
+    document.querySelector('.segment-card').style.cursor = 'pointer';
+
+    selectedSegment = JSON.stringify({
+        start: parseFloat(start),
+        end: parseFloat(end),
+        score: score
+    });
+    document.getElementById('selectedSegment').value = selectedSegment;
+
+    // Auto-submit if segment is clicked
+    document.getElementById('processForm').querySelector('[type="submit"]').disabled = false;
+}
+
+document.querySelectorAll('.segment-card').forEach(card => {
+    card.style.cursor = 'pointer';
+    card.addEventListener('click', function(e) {
+        if (!this.classList.contains('segment-selected')) {
+            document.querySelectorAll('.segment-card').forEach(c => {
+                c.classList.remove('segment-selected');
+            });
+            this.classList.add('segment-selected');
+        }
+    });
+});
+</script>
+{% endblock %}
